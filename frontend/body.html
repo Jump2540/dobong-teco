@@ -1,0 +1,628 @@
+<div id="splash" aria-hidden="true">
+  <div class="splash-medallion">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="1"/>
+      <line x1="4" y1="12" x2="20" y2="12"/>
+      <line x1="12" y1="4" x2="12" y2="20"/>
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+    </svg>
+  </div>
+  <div class="splash-title">도봉 테코</div>
+  <div class="splash-sub">Dobong Automation Console</div>
+</div>
+
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="4" width="16" height="16"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+          <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div class="brand-title">도봉 테코</div>
+    </div>
+    <div class="topbar-right">
+      <span id="netPill" class="pill ok"><span class="pill-dot"></span><span id="netLabel">ONLINE</span></span>
+      <button id="modeToggleBtn" type="button" class="mode-toggle is-dry" title="실행 모드 전환">DRY-RUN</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- TAB 1: 실행 (Exec) -->
+    <section id="tab-exec" class="tab-panel active">
+      <div class="hero-card">
+        <div class="hero-top">
+          <div class="hero-status">
+            <span id="armPulse" class="pulse-dot"></span>
+            <span id="execStatusText">예약 대기 중</span>
+          </div>
+          <span id="skewBadge" class="pill">편차 0.00s</span>
+        </div>
+
+        <div id="countdownDisplay" class="hero-countdown">00:00:00.0</div>
+
+        <div class="hero-subline">
+          <span>목표 시각</span>
+          <button id="openTargetTimeBtn" type="button" class="hero-target-btn">
+            <span id="targetTimeLabel">2026-12-23 09:00:00</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+
+        <button id="armToggleBtn" type="button" class="btn btn-primary btn-full">예약 대기 시작</button>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-row" style="margin-bottom:10px;">
+          <div class="card-title">실행 구성</div>
+          <button id="openExecOptsBtn" type="button" class="btn btn-ghost btn-sm">세부 설정</button>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">실행 대상</span>
+          <span id="execScopeSummary" class="kv-val">활성 작업 0건</span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">세션 준비</span>
+          <span id="execSessionSummary" class="kv-val">0/0 로그인</span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">스웜 구성</span>
+          <span id="execSwarmSummary" class="kv-val">워커 1 · 시차 40ms · 정찰 ON</span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">재시도 정책</span>
+          <span id="execRetrySummary" class="kv-val">6회 · 450ms</span>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-title" style="margin-bottom:10px;">즉시 실행</div>
+        <div class="btn-row">
+          <button id="runDryNowBtn" type="button" class="btn btn-ghost">테스트 실행</button>
+          <button id="runLiveNowBtn" type="button" class="btn btn-danger">실전 실행</button>
+        </div>
+        <div class="muted" style="margin-top:8px;">테스트(DRY-RUN)는 실제 예약 POST 없이 슬롯 매칭·페이로드·규칙만 검증합니다.</div>
+      </div>
+
+      <div id="swarmLiveCard" class="card card-tight" style="display:none;">
+        <div class="card-row" style="margin-bottom:8px;">
+          <div class="card-title">실시간 스웜 모니터</div>
+          <span id="swarmPhasePill" class="pill info">INIT</span>
+        </div>
+        <div id="swarmWorkersList" class="list"></div>
+      </div>
+
+      <div id="execWarnCallout" class="callout warn" style="display:none;"></div>
+    </section>
+
+    <!-- TAB 2: 현황 (Dash) -->
+    <section id="tab-dash" class="tab-panel">
+      <div class="section-heading">
+        <span class="section-title">운영 현황</span>
+        <button id="dashRefreshBtn" type="button" class="btn btn-ghost btn-sm">동기화</button>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">세션 정상</span>
+          <span id="kpiSessions" class="kpi-value">0/0</span>
+          <span id="kpiSessionsSub" class="kpi-sub">Keystore Vault 보호</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">활성 작업</span>
+          <span id="kpiTasks" class="kpi-value">0</span>
+          <span id="kpiTasksSub" class="kpi-sub">오픈 대기 큐</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">이번 달 한도</span>
+          <span id="kpiQuota" class="kpi-value">0/4</span>
+          <span class="kpi-sub">월 최대 4회 예약</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">서버 편차</span>
+          <span id="kpiSkew" class="kpi-value">0ms</span>
+          <span id="kpiSkewSub" class="kpi-sub">미측정</span>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-row" style="margin-bottom:8px;">
+          <span class="card-title">월 예약 한도 사용량</span>
+          <span id="quotaPctText" class="mono-tag">0%</span>
+        </div>
+        <div class="rail"><div id="quotaRailFill" class="rail-fill ok" style="width:0%"></div></div>
+      </div>
+
+      <div class="section-heading">
+        <span class="section-title">운영 도구</span>
+      </div>
+      <div class="tool-grid">
+        <button id="toolPrewarmBtn" type="button" class="tool-tile">
+          <span>전체 세션 점검</span>
+          <span class="sub">세션·예약 한도 동시 동기화</span>
+        </button>
+        <button id="toolClockSyncBtn" type="button" class="tool-tile">
+          <span>서버 시계 보정</span>
+          <span class="sub">HTTPS Date RTT 3회 측정</span>
+        </button>
+        <button id="toolQuickSlotsBtn" type="button" class="tool-tile">
+          <span>실시간 잔여석</span>
+          <span class="sub">다락원/도봉 시설 즉시 조회</span>
+        </button>
+        <button id="toolOpenMypageBtn" type="button" class="tool-tile">
+          <span>마이페이지 열기</span>
+          <span class="sub">결제대기 6시간 내 결제</span>
+        </button>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-row" style="margin-bottom:8px;">
+          <span class="card-title">시설별 오픈 일정</span>
+          <span class="muted">일반 2순위 기준</span>
+        </div>
+        <div id="facilityScheduleList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 세션 (Sessions) -->
+    <section id="tab-sessions" class="tab-panel">
+      <div class="section-heading">
+        <span class="section-title">세션 · 계정 보관함</span>
+        <button id="addAccountBtn" type="button" class="btn btn-primary btn-sm">+ 계정 추가</button>
+      </div>
+      <div class="callout">
+        비밀번호·세션 쿠키(<code>PHPSESSID</code>)는 WebView 저장소가 아닌 <strong>Android Keystore AES-256-GCM</strong>에만 암호화 보관됩니다.
+      </div>
+      <div class="btn-row">
+        <button id="verifyAllSessionsBtn" type="button" class="btn btn-ghost btn-sm">전체 점검·갱신</button>
+        <button id="openLoginPageBtn" type="button" class="btn btn-ghost btn-sm">공단 사이트 열기</button>
+      </div>
+      <div id="accountsList" class="list"></div>
+    </section>
+
+    <!-- TAB 4: 작업 (Tasks) -->
+    <section id="tab-tasks" class="tab-panel">
+      <div class="section-heading">
+        <span class="section-title">예약 작업 큐</span>
+        <div style="display:flex;gap:6px;">
+          <button id="openAllocatorBtn" type="button" class="btn btn-ghost btn-sm">스마트 배정</button>
+          <button id="openWizardBtn" type="button" class="btn btn-primary btn-sm">+ 작업 등록</button>
+        </div>
+      </div>
+      <input id="taskSearchInput" type="search" class="input" placeholder="코트·날짜·시설·메모 검색" />
+      <div id="taskFilterStrip" class="filter-strip">
+        <button type="button" class="chip active" data-filter="all">전체</button>
+        <button type="button" class="chip" data-filter="open_snipe">오픈정각</button>
+        <button type="button" class="chip" data-filter="watch">취소감시</button>
+        <button type="button" class="chip" data-filter="indoor">실내</button>
+        <button type="button" class="chip" data-filter="outdoor">실외</button>
+      </div>
+      <div id="tasksList" class="list"></div>
+    </section>
+
+    <!-- TAB 5: 예약 (Reservations / Report / Simulator) -->
+    <section id="tab-rsv" class="tab-panel">
+      <div class="seg" id="rsvSeg">
+        <button type="button" class="seg-btn active" data-sub="server">실서버 내역</button>
+        <button type="button" class="seg-btn" data-sub="report">실행 리포트</button>
+        <button type="button" class="seg-btn" data-sub="sim">시뮬레이터</button>
+      </div>
+
+      <!-- Sub: Server Reservations -->
+      <div id="rsvSub-server" class="list">
+        <div class="card card-tight">
+          <div class="grid-2" style="align-items:end;">
+            <div class="field">
+              <label for="rsvAccountSelect">조회 계정</label>
+              <select id="rsvAccountSelect" class="select"></select>
+            </div>
+            <button id="fetchRsvBtn" type="button" class="btn btn-primary">내역 조회</button>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button id="rsvOpenMypageBtn" type="button" class="btn btn-ghost btn-sm">결제대기 페이지</button>
+            <button id="rsvOpenHistoryBtn" type="button" class="btn btn-ghost btn-sm">과거 이력 페이지</button>
+          </div>
+        </div>
+        <div id="rsvList" class="list"></div>
+      </div>
+
+      <!-- Sub: Run Center Report -->
+      <div id="rsvSub-report" class="list" style="display:none;">
+        <div id="reportContainer" class="list"></div>
+      </div>
+
+      <!-- Sub: Dry-Run Rule & Payload Simulator -->
+      <div id="rsvSub-sim" class="list" style="display:none;">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">오프라인 규칙 · 페이로드 시뮬레이터</div>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div class="field">
+              <label for="simFacility">시설</label>
+              <select id="simFacility" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="simDate">이용 날짜</label>
+              <input id="simDate" type="date" class="input" />
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div class="field">
+              <label for="simCourt">코트 / 장소</label>
+              <select id="simCourt" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="simHours">시간대 (시작~종료)</label>
+              <div style="display:flex;gap:4px;">
+                <select id="simStart" class="select"></select>
+                <select id="simEnd" class="select"></select>
+              </div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="simValidateBtn" type="button" class="btn btn-primary btn-sm">규칙·요금 검증</button>
+            <button id="simFetchLiveSlotsBtn" type="button" class="btn btn-ghost btn-sm">실서버 빈자리 확인</button>
+          </div>
+        </div>
+        <div id="simOutputCard" class="card" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: 설정 (Settings) -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card card-tight">
+        <div class="card-title" style="margin-bottom:8px;">화면 및 실행 기본값</div>
+        <div class="kv-row">
+          <span class="kv-key">다크 테마</span>
+          <label class="switch"><input id="themeSwitch" type="checkbox" checked /><span class="switch-slider"></span></label>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">서버 시계 편차 자동 보정</span>
+          <label class="switch"><input id="clockSyncSwitch" type="checkbox" checked /><span class="switch-slider"></span></label>
+        </div>
+        <div class="kv-row">
+          <span class="kv-key">실행 모드 (안전 기본값 DRY-RUN)</span>
+          <select id="defaultModeSelect" class="select" style="width:130px;min-height:34px;">
+            <option value="dry_run">DRY-RUN</option>
+            <option value="live">LIVE</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-row" style="margin-bottom:8px;">
+          <span class="card-title">Android 실행 권한 진단</span>
+          <span id="policyTierPill" class="pill ok">OPTIMAL</span>
+        </div>
+        <div id="policyRows"></div>
+        <div id="policyWarnings" class="callout warn" style="display:none;margin-top:8px;"></div>
+        <div id="oemGuideBox" class="callout" style="margin-top:8px;"></div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button id="reqBatteryBtn" type="button" class="btn btn-ghost btn-sm">배터리 예외 설정</button>
+          <button id="reqExactAlarmBtn" type="button" class="btn btn-ghost btn-sm">정확한 알람</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button id="reqNotifBtn" type="button" class="btn btn-ghost btn-sm">알림 권한</button>
+          <button id="refreshPolicyBtn" type="button" class="btn btn-ghost btn-sm">상태 재점검</button>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-title" style="margin-bottom:8px;">Discord 웹훅 알림 (선택)</div>
+        <div class="field" style="margin-bottom:8px;">
+          <label for="webhookInput">웹훅 URL (HTTPS discord.com 전용)</label>
+          <input id="webhookInput" type="url" class="input" placeholder="https://discord.com/api/webhooks/..." />
+        </div>
+        <div class="btn-row">
+          <button id="saveWebhookBtn" type="button" class="btn btn-primary btn-sm">저장</button>
+          <button id="testWebhookBtn" type="button" class="btn btn-ghost btn-sm">테스트 전송</button>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-title" style="margin-bottom:8px;">백업 · 복원 (자격 증명 제외)</div>
+        <div class="btn-row">
+          <button id="exportBackupBtn" type="button" class="btn btn-ghost btn-sm">JSON 내보내기</button>
+          <label class="btn btn-ghost btn-sm" style="margin:0;">
+            JSON 불러오기
+            <input id="importBackupInput" type="file" accept="application/json,.json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="card card-tight">
+        <div class="card-title" style="margin-bottom:6px;">앱 정보</div>
+        <div class="kv-row"><span class="kv-key">앱 버전</span><span id="appVersionText" class="kv-val">도봉 테코 v1.0.0</span></div>
+        <div class="kv-row"><span class="kv-key">대상 서버</span><span class="kv-val mono-tag">yeyak.dobongsiseol.or.kr</span></div>
+        <div class="kv-row"><span class="kv-key">전송 보안</span><span class="kv-val">Strict TLS (GeoTrust G5 CA1)</span></div>
+        <div class="kv-row"><span class="kv-key">저장 보안</span><span class="kv-val">Keystore AES-256-GCM</span></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="하단 내비게이션">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="exec">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span>실행</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="dash">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <span>현황</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="sessions">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span>세션</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tasks">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+        <span>작업</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="rsv">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
+        <span>예약</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <span>설정</span>
+      </button>
+    </div>
+  </nav>
+</div>
+
+<!-- MODAL: Target Open Time -->
+<div id="modalTargetTime" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">목표 실행 시각 설정 (KST)</div>
+      <button type="button" class="sheet-close" data-close="modalTargetTime">&times;</button>
+    </div>
+    <div class="field">
+      <label for="targetDateTimeInput">날짜 및 시각 (초 단위)</label>
+      <input id="targetDateTimeInput" type="datetime-local" step="1" class="input" />
+    </div>
+    <div class="filter-strip">
+      <button type="button" class="chip" data-preset="darakwon">다락원 23일 09:00</button>
+      <button type="button" class="chip" data-preset="changdong">창동 16일 10:00</button>
+      <button type="button" class="chip" data-preset="changgok">창골 16일 16:00</button>
+      <button type="button" class="chip" data-preset="test30s">+30초 테스트</button>
+    </div>
+    <button id="saveTargetTimeBtn" type="button" class="btn btn-primary btn-full">적용</button>
+  </div>
+</div>
+
+<!-- MODAL: Exec Options -->
+<div id="modalExecOpts" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">실행 세부 설정</div>
+      <button type="button" class="sheet-close" data-close="modalExecOpts">&times;</button>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="optAgentCount">스웜 워커 수 (1~4)</label>
+        <select id="optAgentCount" class="select">
+          <option value="1">1명 (기본)</option>
+          <option value="2">2명 병렬</option>
+          <option value="3">3명 병렬</option>
+          <option value="4">4명 최대</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="optStaggerMs">워커 시차 (ms)</label>
+        <input id="optStaggerMs" type="number" min="0" max="250" step="10" class="input" value="40" />
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="optRetryCount">재시도 횟수 (1~20)</label>
+        <input id="optRetryCount" type="number" min="1" max="20" class="input" value="6" />
+      </div>
+      <div class="field">
+        <label for="optRetryInterval">재시도 간격 (ms)</label>
+        <input id="optRetryInterval" type="number" min="150" max="3000" step="50" class="input" value="450" />
+      </div>
+    </div>
+    <div class="kv-row">
+      <span class="kv-key">정찰 에이전트 (Scout 병렬 조회)</span>
+      <label class="switch"><input id="optScoutSwitch" type="checkbox" checked /><span class="switch-slider"></span></label>
+    </div>
+    <div class="kv-row">
+      <span class="kv-key">감면 대상 신청 (?sales=2)</span>
+      <label class="switch"><input id="optDiscountSwitch" type="checkbox" /><span class="switch-slider"></span></label>
+    </div>
+    <button id="saveExecOptsBtn" type="button" class="btn btn-primary btn-full">저장</button>
+  </div>
+</div>
+
+<!-- MODAL: Add / Edit Account -->
+<div id="modalAccount" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">공단 계정 추가</div>
+      <button type="button" class="sheet-close" data-close="modalAccount">&times;</button>
+    </div>
+    <div class="field">
+      <label for="accNameInput">별칭 (예: 본인, 동반자1)</label>
+      <input id="accNameInput" type="text" class="input" placeholder="별칭" />
+    </div>
+    <div class="field">
+      <label for="accUserIdInput">도봉구시설관리공단 아이디</label>
+      <input id="accUserIdInput" type="text" class="input" placeholder="아이디" autocomplete="username" />
+    </div>
+    <div class="field">
+      <label for="accUserPwInput">비밀번호 (Keystore 암호화 저장)</label>
+      <input id="accUserPwInput" type="password" class="input" placeholder="비밀번호" autocomplete="current-password" />
+    </div>
+    <div class="callout">비밀번호는 WebView 저장소에 기록되지 않으며 저장 즉시 Android Keystore로 암호화됩니다.</div>
+    <button id="saveAccountBtn" type="button" class="btn btn-primary btn-full">암호화 저장 및 로그인</button>
+  </div>
+</div>
+
+<!-- MODAL: 4-Step Task Wizard -->
+<div id="modalWizard" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title" id="wizardTitle">예약 작업 등록</div>
+      <button type="button" class="sheet-close" data-close="modalWizard">&times;</button>
+    </div>
+    <div class="stepper" id="wizardStepper">
+      <div class="step-dot active"></div>
+      <div class="step-dot"></div>
+      <div class="step-dot"></div>
+      <div class="step-dot"></div>
+    </div>
+    <div id="wizardStepLabel" class="step-label">1단계 · 시설 및 날짜</div>
+
+    <!-- Step 1 -->
+    <div id="wizStep1" class="list">
+      <div class="field">
+        <label for="wizFacility">시설 선택</label>
+        <select id="wizFacility" class="select"></select>
+      </div>
+      <div class="field">
+        <label for="wizDate">이용 날짜</label>
+        <input id="wizDate" type="date" class="input" />
+      </div>
+      <button id="wizLoadSlotsBtn" type="button" class="btn btn-ghost btn-sm">실시간 잔여석 조회</button>
+      <div id="wizSlotMatrix" class="slot-matrix" style="display:none;"></div>
+    </div>
+
+    <!-- Step 2 -->
+    <div id="wizStep2" class="list" style="display:none;">
+      <div class="field">
+        <label>1순위 코트 / 장소</label>
+        <div id="wizCourtGrid" class="court-grid"></div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="wizStartHour">시작 시각</label>
+          <select id="wizStartHour" class="select"></select>
+        </div>
+        <div class="field">
+          <label for="wizEndHour">종료 시각 (최대 4시간)</label>
+          <select id="wizEndHour" class="select"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="wizFallbackPolicy">폴백 전략</label>
+        <select id="wizFallbackPolicy" class="select">
+          <option value="SAME_TIME_OTHER_COURT">동시간 타코트 자동 탐색</option>
+          <option value="ANY_OPEN_INDOOR">빈 실내코트 전체</option>
+          <option value="ANY_OPEN_OUTDOOR">빈 실외코트 전체</option>
+          <option value="STRICT_ONLY">지정 코트만 엄격 시도</option>
+        </select>
+      </div>
+      <div id="wizRulePreview" class="callout"></div>
+    </div>
+
+    <!-- Step 3 -->
+    <div id="wizStep3" class="list" style="display:none;">
+      <div class="field">
+        <label for="wizAccount">실행 계정</label>
+        <select id="wizAccount" class="select"></select>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="wizMode">예약 방식</label>
+          <select id="wizMode" class="select">
+            <option value="open_snipe">오픈 정각</option>
+            <option value="watch">취소표 감시</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="wizPriority">우선순위 (낮을수록 먼저)</label>
+          <input id="wizPriority" type="number" min="1" max="99" class="input" value="10" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="wizMemo">작업 이름 / 메모</label>
+        <input id="wizMemo" type="text" class="input" placeholder="예: 1월 주말 실내 2시간" />
+      </div>
+    </div>
+
+    <!-- Step 4 -->
+    <div id="wizStep4" class="list" style="display:none;">
+      <div id="wizConfirmSummary" class="card card-tight" style="background:var(--surface-2);"></div>
+    </div>
+
+    <div class="btn-row">
+      <button id="wizPrevBtn" type="button" class="btn btn-ghost">이전</button>
+      <button id="wizNextBtn" type="button" class="btn btn-primary">다음</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Smart Allocator -->
+<div id="modalAllocator" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">스마트 자동 배정</div>
+      <button type="button" class="sheet-close" data-close="modalAllocator">&times;</button>
+    </div>
+    <div class="callout">선택한 날짜와 코트를 여러 계정에 균등 분배해 중복 충돌을 방지합니다. (월 4회 한도 기준)</div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="allocFacility">시설</label>
+        <select id="allocFacility" class="select"></select>
+      </div>
+      <div class="field">
+        <label for="allocDate">이용 날짜</label>
+        <input id="allocDate" type="date" class="input" />
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="allocStart">시작 시각</label>
+        <select id="allocStart" class="select"></select>
+      </div>
+      <div class="field">
+        <label for="allocEnd">종료 시각</label>
+        <select id="allocEnd" class="select"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>배정할 코트 (복수 선택)</label>
+      <div id="allocCourtGrid" class="court-grid"></div>
+    </div>
+    <div id="allocPreview" class="callout ok"></div>
+    <button id="allocApplyBtn" type="button" class="btn btn-primary btn-full">배정 작업 일괄 생성</button>
+  </div>
+</div>
+
+<!-- MODAL: Quick Slots Viewer -->
+<div id="modalQuickSlots" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">실시간 잔여석 조회</div>
+      <button type="button" class="sheet-close" data-close="modalQuickSlots">&times;</button>
+    </div>
+    <div class="grid-2">
+      <select id="quickSlotFacility" class="select"></select>
+      <input id="quickSlotDate" type="date" class="input" />
+    </div>
+    <button id="quickSlotFetchBtn" type="button" class="btn btn-primary btn-sm">조회</button>
+    <div id="quickSlotResult" class="slot-matrix"></div>
+  </div>
+</div>
+
+<!-- MODAL: LIVE Confirmation -->
+<div id="modalLiveConfirm" class="modal-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title">실전(LIVE) 예약 실행 확인</div>
+      <button type="button" class="sheet-close" data-close="modalLiveConfirm">&times;</button>
+    </div>
+    <div class="callout err">
+      <strong>실제 예약 요청(POST)</strong>이 도봉구시설관리공단 서버로 전송됩니다. 성공 시 6시간 이내 마이페이지에서 결제해야 합니다.
+    </div>
+    <div id="liveConfirmDetails" class="card card-tight" style="background:var(--surface-2);"></div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-ghost" data-close="modalLiveConfirm">취소</button>
+      <button id="confirmLiveExecBtn" type="button" class="btn btn-danger">실전 전송</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>

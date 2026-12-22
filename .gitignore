@@ -1,0 +1,27 @@
+# Gradle / Android build artifacts
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local environment & signing secrets
+local.properties
+*.jks
+*.keystore
+signing.properties
+keystore.properties
+.env
+.env.*
+
+# Packaged binaries (published via GitHub Releases)
+*.apk
+*.aab
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log

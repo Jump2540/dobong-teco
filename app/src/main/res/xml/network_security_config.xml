@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- Official DigiCert GeoTrust G5 TLS RSA4096 SHA384 2022 CA1 intermediate certificate
+         bundled strictly for Dobong Facilities Management Corporation hosts, whose Apache
+         server omits the intermediate certificate in its TLS handshake chain. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">yeyak.dobongsiseol.or.kr</domain>
+        <domain includeSubdomains="false">www.dobongsiseol.or.kr</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/geotrust_g5_ca1" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
