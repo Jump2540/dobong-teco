@@ -17,6 +17,7 @@ class DobongHttpClientTest {
 
             val bad = client.login(ep, "tester", "wrong")
             assertFalse(bad.success)
+            assertTrue("expected server alert message, got: ${bad.message}", bad.message.contains("확인하시기"))
 
             val ok = client.login(ep, "tester", "pass1234")
             assertTrue(ok.success)

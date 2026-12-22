@@ -93,18 +93,45 @@ class LocalTestHttpServer : AutoCloseable {
             val out = sock.getOutputStream()
             when (pathOnly) {
                 "/contents/sso_login.php" -> {
+                    if (method == "GET") {
+                        // Mirror live server: emit TWO Set-Cookie headers (stale first, active second)
+                        writeResponse(
+                            out, 200, "OK", "text/html",
+                            "<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=euc-kr\" /></head><body><form name=\"login\" method=\"POST\"></form></body></html>".toByteArray(java.nio.charset.Charset.forName("MS949")),
+                            listOf(
+                                "Set-Cookie: PHPSESSID=init_stale_111; path=/; HttpOnly",
+                                "Set-Cookie: PHPSESSID=init_active_222; path=/; HttpOnly"
+                            )
+                        )
+                        return
+                    }
                     loginHitCount.incrementAndGet()
+                    if (!cookie.contains("PHPSESSID=init_active_222")) {
+                        // Mirror live server behavior: empty alert('') when initial active cookie missing
+                        writeResponse(
+                            out, 200, "OK", "text/html",
+                            "<script>alert('');</script><script>location.href='$baseUrl/contents/sso_login.php'</script>".toByteArray(java.nio.charset.Charset.forName("MS949")),
+                            listOf("Set-Cookie: PHPSESSID=bad_no_init; path=/; HttpOnly")
+                        )
+                        return
+                    }
                     val params = parseForm(body)
                     if (params["user_id"] == "tester" && params["user_pass"] == "pass1234") {
+                        // Mirror live server: duplicate Set-Cookie (stale first, valid last) + JS redirect
                         writeResponse(
-                            out, 302, "Found", "text/html; charset=UTF-8", ByteArray(0),
+                            out, 200, "OK", "text/html",
+                            "<script>location.href='$baseUrl/rent/index.php?c_id=05'</script>".toByteArray(java.nio.charset.Charset.forName("MS949")),
                             listOf(
-                                "Set-Cookie: PHPSESSID=$validPhpSessId; path=/; HttpOnly",
-                                "Location: $baseUrl/rent/index.php?c_id=05"
+                                "Set-Cookie: PHPSESSID=post_stale_000; path=/; HttpOnly",
+                                "Set-Cookie: PHPSESSID=$validPhpSessId; path=/; HttpOnly"
                             )
                         )
                     } else {
-                        writeText(out, 200, "text/html; charset=UTF-8", "<html><body>아이디 또는 비밀번호가 일치하지 않습니다.</body></html>")
+                        writeResponse(
+                            out, 200, "OK", "text/html",
+                            "<script>alert('아이디와 비밀번호를 확인하시기 바랍니다.');</script><script>location.href='$baseUrl/contents/sso_login.php'</script>".toByteArray(java.nio.charset.Charset.forName("MS949")),
+                            listOf("Set-Cookie: PHPSESSID=bad_cred; path=/; HttpOnly")
+                        )
                     }
                 }
                 "/rent/index.php" -> {

@@ -377,78 +377,142 @@ class DobongHttpClient(
             return LoginResult(false, message = "아이디와 비밀번호를 모두 입력하세요.")
         }
         val returl = "${endpoints.yeyakBaseUrl.removePrefix("https://").removePrefix("http://")}/rent/index.php?c_id=$cId"
+        val loginPageUrl = "${endpoints.ssoLoginUrl()}?returl=${URLEncoder.encode(returl, "UTF-8")}"
+        val ssoCharset = "EUC-KR"
         val body = buildFormEncoded(
             listOf(
                 "returl" to returl,
                 "user_id" to cleanId,
                 "user_pass" to userPw
-            )
+            ),
+            charsetName = ssoCharset
         )
-        val phpSessId: String
+
+        var currentPhp = ""
+        val candidateSessions = LinkedHashSet<String>()
+        fun recordCookies(conn: java.net.HttpURLConnection) {
+            val found = extractPhpSessIdsInWireOrder(conn)
+            if (found.isNotEmpty()) {
+                currentPhp = found.last()
+                // Prefer newest cookie first while preserving fallback order
+                found.asReversed().forEach { candidateSessions.add(it) }
+            }
+        }
+
         try {
-            val conn = openConn(endpoints.ssoLoginUrl(), "POST", endpoints, followRedirects = false)
-            var foundSess: String
+            // Step 1: Pre-GET sso_login.php to obtain the initial PHPSESSID required by the server.
+            // Without an initial cookie, sso_login.php replies with an empty alert('') and rejects login.
+            val initConn = openConn(loginPageUrl, "GET", endpoints, followRedirects = false)
             try {
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                conn.setRequestProperty("Origin", endpoints.ssoBaseUrl)
-                conn.setRequestProperty("Referer", endpoints.ssoBaseUrl)
-                conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
-
-                val code = conn.responseCode
-                foundSess = extractPhpSessId(conn)
-                val respBody = readBody(conn)
-
-                // Follow single redirect if server issues 302 to yeyak carrying Set-Cookie
-                val location = conn.getHeaderField("Location")
-                if (code in 300..399 && !location.isNullOrBlank()) {
-                    val locAllowed = runCatching {
-                        ServerEndpointConfig.validateDobongUrl(
-                            if (location.startsWith("http")) location else "${endpoints.ssoBaseUrl}$location",
-                            endpoints.allowLoopbackHttp
-                        )
-                    }.getOrNull()
-                    if (locAllowed != null && foundSess.isBlank()) {
-                        val rConn = openConn(locAllowed, "GET", endpoints, followRedirects = false)
-                        try {
-                            rConn.responseCode
-                            val extra = extractPhpSessId(rConn)
-                            if (extra.isNotBlank()) foundSess = extra
-                        } finally {
-                            rConn.disconnect()
-                        }
-                    }
-                } else if (respBody.contains("일치하지") || respBody.contains("아이디") && respBody.contains("비밀번호") && respBody.contains("확인")) {
-                    return LoginResult(false, message = "아이디 또는 비밀번호가 일치하지 않습니다.")
-                }
+                initConn.setRequestProperty("Cache-Control", "no-cache")
+                initConn.setRequestProperty("Referer", endpoints.rentIndexUrl(cId))
+                initConn.responseCode
+                recordCookies(initConn)
             } finally {
-                conn.disconnect()
-            }
-            phpSessId = foundSess
-
-            if (phpSessId.isBlank()) {
-                return LoginResult(false, message = "로그인 세션(PHPSESSID) 발급 실패 — 계정 정보를 확인하세요.")
+                initConn.disconnect()
             }
 
-            val check = verifySessionIntegrity(endpoints, phpSessId, cId)
-            if (check.state == "OK") {
+            // Step 2: POST credentials with exact Referer, Cookie, and EUC-KR encoding.
+            val postConn = openConn(endpoints.ssoLoginUrl(), "POST", endpoints, followRedirects = false)
+            var respCode = 0
+            var respBody = ""
+            var locationHeader = ""
+            try {
+                postConn.doOutput = true
+                postConn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                postConn.setRequestProperty("Origin", endpoints.ssoBaseUrl)
+                postConn.setRequestProperty("Referer", loginPageUrl)
+                postConn.setRequestProperty("Cache-Control", "no-cache")
+                if (currentPhp.isNotBlank()) {
+                    postConn.setRequestProperty("Cookie", "PHPSESSID=$currentPhp")
+                }
+                postConn.outputStream.use { it.write(body.toByteArray(java.nio.charset.Charset.forName(ssoCharset))) }
+
+                respCode = postConn.responseCode
+                recordCookies(postConn)
+                locationHeader = postConn.getHeaderField("Location").orEmpty()
+                respBody = readBody(postConn)
+            } finally {
+                postConn.disconnect()
+            }
+
+            // Check server alert(...) message emitted by sso_login.php (often HTTP 200 EUC-KR <script>)
+            val alertMsg = extractJsAlertMessage(respBody)
+            if (alertMsg.isNotBlank() && isLoginFailureAlert(alertMsg)) {
+                return LoginResult(false, message = "로그인 실패: $alertMsg")
+            }
+
+            // Step 3: Follow HTTP 3xx Location, JS location.href/replace, or meta refresh redirects (up to 4 hops)
+            // so any SSO handshake endpoint on yeyak.dobongsiseol.or.kr completes and updates PHPSESSID.
+            var nextUrl = resolveRedirectCandidate(locationHeader, respBody, endpoints)
+            var hops = 0
+            while (nextUrl.isNotBlank() && hops < 4) {
+                hops++
+                val normalized = nextUrl.lowercase()
+                if (normalized.contains("/contents/sso_login.php")) {
+                    // Redirected right back to login page -> credentials rejected or session dropped
+                    val reason = if (alertMsg.isNotBlank()) alertMsg else "아이디/비밀번호 불일치 또는 세션 거부 (HTTP $respCode)"
+                    return LoginResult(false, message = "로그인 실패: $reason")
+                }
+                val hopConn = openConn(nextUrl, "GET", endpoints, followRedirects = false)
+                try {
+                    hopConn.setRequestProperty("Referer", endpoints.ssoLoginUrl())
+                    hopConn.setRequestProperty("Cache-Control", "no-cache")
+                    if (currentPhp.isNotBlank()) {
+                        hopConn.setRequestProperty("Cookie", "PHPSESSID=$currentPhp")
+                    }
+                    hopConn.responseCode
+                    recordCookies(hopConn)
+                    val hopLoc = hopConn.getHeaderField("Location").orEmpty()
+                    val hopBody = readBody(hopConn)
+                    // If this hop already landed on logged-in rent/index.php, validate immediately
+                    if (hopBody.contains("reservation_form") && isLoggedInHtml(hopBody) && currentPhp.isNotBlank()) {
+                        return LoginResult(
+                            success = true,
+                            phpsessid = currentPhp,
+                            openStartDay = parseOpenStartDay(hopBody, DobongFacilities.byId(cId).openStartDay),
+                            memberFields = parseBaseFormFields(hopBody),
+                            message = "SSO 로그인 성공 (${parseBaseFormFields(hopBody)["member_id"].orEmpty().ifBlank { cleanId }})"
+                        )
+                    }
+                    nextUrl = resolveRedirectCandidate(hopLoc, hopBody, endpoints)
+                } finally {
+                    hopConn.disconnect()
+                }
+            }
+
+            if (candidateSessions.isEmpty()) {
                 return LoginResult(
-                    success = true,
-                    phpsessid = phpSessId,
-                    openStartDay = check.openStartDay,
-                    memberFields = check.memberFields,
-                    message = "SSO 로그인 성공 (${check.memberFields["member_id"].orEmpty().ifBlank { cleanId }})"
+                    false,
+                    message = if (alertMsg.isNotBlank()) "로그인 실패: $alertMsg" else "로그인 세션(PHPSESSID) 발급 실패 (HTTP $respCode)"
                 )
             }
-            if (check.state == "NETWORK_ERROR") {
+
+            // Step 4: Verify session integrity on yeyak (try newest PHPSESSID first, then any fallback issued in same handshake)
+            var lastCheck: SessionIntegrityResult? = null
+            for (cand in candidateSessions) {
+                val check = verifySessionIntegrity(endpoints, cand, cId)
+                lastCheck = check
+                if (check.state == "OK") {
+                    return LoginResult(
+                        success = true,
+                        phpsessid = cand,
+                        openStartDay = check.openStartDay,
+                        memberFields = check.memberFields,
+                        message = "SSO 로그인 성공 (${check.memberFields["member_id"].orEmpty().ifBlank { cleanId }})"
+                    )
+                }
+            }
+            if (lastCheck?.state == "NETWORK_ERROR") {
                 return LoginResult(
                     success = false,
-                    phpsessid = phpSessId,
-                    message = "로그인 후 세션 검증 통신 오류: ${check.message}",
+                    phpsessid = currentPhp,
+                    message = "로그인 후 세션 검증 통신 오류: ${lastCheck.message}",
                     isNetworkError = true
                 )
             }
-            return LoginResult(false, message = "아이디 또는 비밀번호가 올바르지 않습니다.")
+            val detail = alertMsg.ifBlank { "아이디 또는 비밀번호가 올바르지 않습니다. (HTTP $respCode, 쿠키 ${candidateSessions.size}개 확인)" }
+            return LoginResult(false, message = detail)
         } catch (e: Exception) {
             return LoginResult(
                 success = false,
@@ -1049,19 +1113,55 @@ class DobongHttpClient(
         }
     }
 
-    private fun extractPhpSessId(conn: HttpURLConnection): String {
-        var found = ""
-        conn.headerFields.forEach { (k, vals) ->
-            if (k != null && k.equals("Set-Cookie", ignoreCase = true)) {
-                vals.forEach { v ->
-                    val m = Regex("(?:^|;\\s*)PHPSESSID=([^;\\s]+)").find(v)
-                    if (m != null && m.groupValues[1].isNotBlank() && m.groupValues[1] != "deleted") {
-                        found = m.groupValues[1]
-                    }
+    /**
+     * Reads Set-Cookie headers in exact HTTP wire order via getHeaderFieldKey(i)/getHeaderField(i).
+     * JDK HttpURLConnection.headerFields reverses duplicate header values, which previously caused
+     * Dobong SSO logins to keep the stale first PHPSESSID instead of the newest authenticated one.
+     */
+    private fun extractPhpSessIdsInWireOrder(conn: java.net.HttpURLConnection): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        while (true) {
+            val k = conn.getHeaderFieldKey(i)
+            val v = conn.getHeaderField(i)
+            if (k == null && v == null) {
+                if (i == 0) {
+                    // Index 0 may be the HTTP status line with null key
+                    i++
+                    continue
+                }
+                break
+            }
+            if (k != null && k.equals("Set-Cookie", ignoreCase = true) && v != null) {
+                val m = Regex("(?:^|;\\s*)PHPSESSID=([^;\\s]+)").find(v)
+                val sess = m?.groupValues?.getOrNull(1).orEmpty()
+                if (sess.isNotBlank() && sess != "deleted") {
+                    out.add(sess)
                 }
             }
+            i++
         }
-        return found
+        return out
+    }
+
+    private fun resolveRedirectCandidate(
+        locationHeader: String,
+        body: String,
+        endpoints: ServerEndpointConfig
+    ): String {
+        val rawCandidate = locationHeader.trim().ifBlank {
+            extractJsRedirectUrl(body)
+        }
+        if (rawCandidate.isBlank()) return ""
+        val absUrl = when {
+            rawCandidate.startsWith("http://") || rawCandidate.startsWith("https://") -> rawCandidate
+            rawCandidate.startsWith("//") -> "https:$rawCandidate"
+            rawCandidate.startsWith("/") -> "${endpoints.ssoBaseUrl.trimEnd('/')}$rawCandidate"
+            else -> "${endpoints.ssoBaseUrl.trimEnd('/')}/contents/$rawCandidate"
+        }
+        return runCatching {
+            ServerEndpointConfig.validateDobongUrl(absUrl, endpoints.allowLoopbackHttp)
+        }.getOrDefault("")
     }
 
     companion object {
@@ -1096,10 +1196,34 @@ class DobongHttpClient(
             "99999" to "잘못된 접근입니다"
         )
 
-        fun buildFormEncoded(pairs: List<Pair<String, String>>): String =
+        fun buildFormEncoded(
+            pairs: List<Pair<String, String>>,
+            charsetName: String = "UTF-8"
+        ): String =
             pairs.joinToString("&") { (k, v) ->
-                "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+                "${URLEncoder.encode(k, charsetName)}=${URLEncoder.encode(v, charsetName)}"
             }
+
+        fun extractJsAlertMessage(html: String): String =
+            Regex("""alert\s*\(\s*['"]([^'"]*)['"]\s*\)""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+
+        fun isLoginFailureAlert(alertMsg: String): Boolean =
+            listOf("일치", "확인하", "존재하지", "틀", "오류", "잘못", "제한", "차단", "비밀번호", "아이디")
+                .any { alertMsg.contains(it) }
+
+        fun extractJsRedirectUrl(html: String): String {
+            val patterns = listOf(
+                Regex("""(?:window\.|document\.)?location(?:\.href)?\s*=\s*['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE),
+                Regex("""location\.replace\s*\(\s*['"]([^'"]+)['"]\s*\)""", RegexOption.IGNORE_CASE),
+                Regex("""<meta[^>]+http-equiv\s*=\s*['"]refresh['"][^>]+url\s*=\s*['"]?([^'">\s]+)""", RegexOption.IGNORE_CASE)
+            )
+            for (p in patterns) {
+                val found = p.find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                if (found.isNotBlank()) return found
+            }
+            return ""
+        }
 
         fun isLoggedInHtml(html: String): Boolean {
             if (html.contains("sso_logout.php")) return true

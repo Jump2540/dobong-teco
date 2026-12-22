@@ -194,7 +194,8 @@
         hasPassword: !!a.hasPassword,
         hasSession: !!a.hasSession,
         activeMonthBookings: a.activeMonthBookings || 0,
-        updatedAtMs: a.updatedAtMs || 0
+        updatedAtMs: a.updatedAtMs || 0,
+        lastMessage: a.lastMessage || ''
       }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         darkTheme: state.darkTheme,
@@ -442,6 +443,7 @@
           <span class="pill">${a.hasPassword ? 'PW 암호화 저장' : 'PW 미저장'}</span>
           <span class="pill">이번 달 ${a.activeMonthBookings || 0}/4건</span>
         </div>
+        ${a.lastMessage ? `<div class="callout ${a.sessionState === 'OK' ? 'ok' : 'err'}" style="padding:7px 10px;font-size:11.5px;">${esc(a.lastMessage)}</div>` : ''}
         <div class="task-actions">
           <span class="muted">${a.updatedAtMs ? `갱신 ${formatKstDisplay(a.updatedAtMs).slice(5, 16)}` : '미갱신'}</span>
           <div class="task-btn-group">
@@ -945,6 +947,7 @@
       const acc = state.accounts.find((a) => a.id === res.accountId);
       if (acc) {
         acc.sessionState = res.success ? 'OK' : 'EXPIRED';
+        acc.lastMessage = res.message || (res.success ? '로그인 성공' : '로그인 실패');
         if (res.status) {
           acc.hasPassword = !!res.status.hasPassword;
           acc.hasSession = !!res.status.hasSession;
@@ -964,6 +967,7 @@
       const acc = state.accounts.find((a) => a.id === res.accountId);
       if (acc) {
         acc.sessionState = res.state === 'OK' ? 'OK' : res.state === 'EXPIRED' ? 'EXPIRED' : acc.sessionState;
+        acc.lastMessage = res.message || '';
         saveState();
       }
       renderSessions();
